@@ -1,0 +1,169 @@
+@page "/product/{id:int}/edit"
+@{
+    ViewData["Title"] = "Edit Product";
+   var productId = Convert.ToInt32(RouteData.Values["id"], System.Globalization.CultureInfo.InvariantCulture);
+}
+<a href="/product/@productId" class="btn btn-outline btn-sm" style="margin-bottom:16px;">&larr; Back to My Listings</a>
+
+<div style="max-width:640px;margin:0 auto;">
+    <div class="panel">
+        <h1 class="panel-title">Edit Product Information</h1>
+        <form id="editForm" novalidate>
+            <div class="field">
+                <span class="label">Manage Photos (Max 10)</span>
+                <div class="photo-grid" id="photoGrid"></div>
+                <input type="file" id="photoInput" name="photoInput" accept=".jpg,.jpeg,.png,image/jpeg,image/png" multiple hidden />
+                <div class="hint">Click the X to delete a photo, or click "+ Add Photo" to upload more.</div>
+                <div class="field-error" data-error-for="images" id="imagesError"></div>
+            </div>
+            <div class="field">
+                <label for="name">Item Name</label>
+                <input class="input" id="name" name="name" type="text" maxlength="150" />
+                <div class="field-error" data-error-for="name"></div>
+            </div>
+            <div class="field">
+                <label for="price">Price (IDR)</label>
+                <input class="input" id="price" name="price" type="text" inputmode="numeric" />
+                <div class="field-error" data-error-for="price"></div>
+            </div>
+            <div class="field">
+                <label for="description">Description</label>
+                <textarea class="textarea" id="description" name="description" maxlength="2000" style="min-height:180px"></textarea>
+                <div class="counter"><span id="descCount">0</span>/2000</div>
+                <div class="field-error" data-error-for="description"></div>
+            </div>
+            <div class="row-2">
+                <button type="submit" class="btn btn-primary btn-block" id="saveBtn">Save Changes</button>
+                <a href="/product/@productId" class="btn btn-outline btn-block">Cancel</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+  if (!App.requireAuth()) return;
+
+  var PRODUCT_ID = @productId;
+  var MAX = 10;
+  var form = document.getElementById('editForm');
+  var grid = document.getElementById('photoGrid');
+  var input = document.getElementById('photoInput');
+  var imagesError = document.getElementById('imagesError');
+  var saveBtn = document.getElementById('saveBtn');
+  var desc = form.elements['description'];
+
+  var existing = [];   // [{id, url}]
+  var added = [];      // [{file, url}]
+
+  function total() { return existing.length + added.length; }
+
+  function renderPhotos() {
+    var html = '';
+    existing.forEach(function (p, i) {
+      html += '<div class="photo-item"><img src="' + App.escapeHtml(p.url) + '" alt="Foto ' + (i + 1) + '">' +
+        '<button type="button" class="photo-remove" data-kind="e" data-i="' + i + '" aria-label="Hapus foto">&times;</button></div>';
+    });
+    added.forEach(function (p, i) {
+      html += '<div class="photo-item"><img src="' + p.url + '" alt="Foto baru ' + (i + 1) + '">' +
+        '<button type="button" class="photo-remove" data-kind="a" data-i="' + i + '" aria-label="Hapus foto">&times;</button></div>';
+    });
+    if (total() < MAX) html += '<button type="button" class="photo-add" id="addBtn">+ Add<br>Photo</button>';
+    grid.innerHTML = html;
+  }
+
+  grid.addEventListener('click', function (e) {
+    var rm = e.target.closest('.photo-remove');
+    if (rm) {
+      var i = Number(rm.getAttribute('data-i'));
+      if (rm.getAttribute('data-kind') === 'e') existing.splice(i, 1);
+      else { URL.revokeObjectURL(added[i].url); added.splice(i, 1); }
+      imagesError.textContent = '';
+      renderPhotos();
+      return;
+    }
+    if (e.target.closest('#addBtn')) input.click();
+  });
+
+  input.addEventListener('change', function () {
+    var files = Array.prototype.slice.call(input.files);
+    input.value = '';
+    var err = '';
+    files.forEach(function (f) {
+      if (!App.hasAllowedImageExt(f.name)) { err = 'Format foto hanya JPG, JPEG, atau PNG'; return; }
+      if (f.size > 5 * 1024 * 1024) { err = 'Ukuran tiap foto maksimal 5MB'; return; }
+      if (total() >= MAX) { err = 'Maksimal ' + MAX + ' foto'; return; }
+      added.push({ file: f, url: URL.createObjectURL(f) });
+    });
+    imagesError.textContent = err;
+    renderPhotos();
+  });
+
+  desc.addEventListener('input', function () { document.getElementById('descCount').textContent = desc.value.length; });
+
+  function fill(p) {
+    existing = p.images.map(function (i) { return { id: i.id, url: i.url }; });
+    added.forEach(function (a) { URL.revokeObjectURL(a.url); });
+    added = [];
+    form.elements['name'].value = p.name;
+    form.elements['price'].value = String(Math.round(p.price));
+    desc.value = p.description;
+    document.getElementById('descCount').textContent = desc.value.length;
+    renderPhotos();
+  }
+
+  async function load() {
+    var res = await App.api('/api/v1/products/' + PRODUCT_ID);
+    if (!res.ok || !res.data.isOwner) {
+      App.toast((res.data && res.data.message) || 'Anda tidak berhak mengubah produk ini.', 'error');
+      setTimeout(function () { window.location.href = '/'; }, 1200);
+      return;
+    }
+    fill(res.data);
+  }
+
+  form.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var name = form.elements['name'].value.trim();
+    var price = form.elements['price'].value.trim();
+    var d = desc.value.trim();
+
+    var errors = {};
+    if (total() < 1) errors.images = 'Minimal 1 foto';
+    else if (total() > MAX) errors.images = 'Maksimal ' + MAX + ' foto';
+    if (!name) errors.name = 'Nama barang wajib diisi';
+    if (!price) errors.price = 'Harga wajib diisi';
+    else if (!App.isDigits(price)) errors.price = 'Harga harus berupa angka murni tanpa titik atau koma';
+    else if (Number(price) <= 0) errors.price = 'Harga harus lebih besar dari 0';
+    if (!d) errors.description = 'Deskripsi wajib diisi';
+    else if (d.length > 2000) errors.description = 'Deskripsi maksimal 2000 karakter';
+    if (!App.applyErrors(form, errors)) return;
+
+    var fd = new FormData();
+    fd.append('name', name);
+    fd.append('price', price);
+    fd.append('description', d);
+    existing.forEach(function (p) { fd.append('keepImageIds', p.id); });
+    added.forEach(function (p) { fd.append('images', p.file); });
+
+    saveBtn.disabled = true;
+    var res = await App.api('/api/v1/products/' + PRODUCT_ID, { method: 'PUT', form: fd });
+    saveBtn.disabled = false;
+
+    if (res.ok) {
+      fill(res.data);
+      App.toast('Perubahan berhasil disimpan', 'success');
+    } else if (res.status === 0 || res.status === 503 || res.status === 504) {
+      App.toast('Koneksi terputus saat mengunggah, silakan coba lagi', 'error');
+    } else if (res.data && res.data.errors) {
+      App.applyErrors(form, res.data.errors);
+    } else {
+      App.toast((res.data && res.data.message) || 'Gagal menyimpan perubahan.', 'error');
+    }
+  });
+
+  load();
+})();
+</script>
+}

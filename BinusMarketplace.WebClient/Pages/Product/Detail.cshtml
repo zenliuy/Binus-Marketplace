@@ -1,0 +1,145 @@
+@page "/product/{id:int}"
+@{
+    ViewData["Title"] = "Detail Produk";
+var productId = Convert.ToInt32(RouteData.Values["id"], System.Globalization.CultureInfo.InvariantCulture);
+}
+<div id="detailRoot" style="max-width:820px;margin:0 auto;">
+    <div class="empty" id="loading">Memuat produk...</div>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+  if (!App.requireAuth()) return;
+
+  var PRODUCT_ID = @productId;
+  var root = document.getElementById('detailRoot');
+  var product = null;
+
+  function img(src, alt, cls) {
+    return '<img' + (cls ? ' class="' + cls + '"' : '') + ' src="' + App.escapeHtml(src) + '" alt="' + App.escapeHtml(alt || '') + '">';
+  }
+
+  function render() {
+    var p = product;
+    var own = p.isOwner;
+    var main = p.images.length ? p.images[0].url : App.PLACEHOLDER_IMG;
+
+    var html = '';
+    html += '<div class="toolbar"><a class="btn btn-outline btn-sm" href="/">&larr; ' + (own ? 'Back to My Listings' : 'Back to Marketplace') + '</a>';
+    if (own) {
+      html += '<div class="group">' +
+        (p.isSold ? '' : '<button type="button" class="btn btn-success btn-sm" id="soldBtn">Mark as Sold</button>') +
+        '<button type="button" class="btn btn-danger btn-sm" id="deleteBtn">Delete Product</button></div>';
+    }
+    html += '</div><div class="detail-card">';
+    if (own) html += '<div class="edit-row"><a class="btn btn-outline btn-sm" href="/product/' + p.id + '/edit">Edit Product</a></div>';
+
+    html += '<div class="gallery-main" id="mainImg">' + img(main, p.name) + '</div>';
+    html += '<div class="thumbs" id="thumbs">' + p.images.map(function (im, i) {
+      return '<button type="button" class="thumb' + (i === 0 ? ' active' : '') + '" data-url="' + App.escapeHtml(im.url) + '" aria-label="Foto ' + (i + 1) + '">' + img(im.url, 'Thumbnail ' + (i + 1)) + '</button>';
+    }).join('') + '</div>';
+
+    html += '<h1 class="detail-title">' + App.escapeHtml(p.name) + (p.isSold ? '<span class="sold-tag">SOLD</span>' : '') + '</h1>';
+    html += '<div class="detail-price">' + App.formatIdr(p.price) + '</div>';
+    html += '<div class="detail-desc">' + App.escapeHtml(p.description) + '</div>';
+
+    if (!own && p.seller) {
+      html += '<div class="seller-box">' + img(p.seller.avatarUrl || App.DEFAULT_AVATAR, p.seller.name, 'is-avatar') +
+        '<div><div class="seller-name">' + App.escapeHtml(p.seller.name) + '</div>' +
+        '<div class="seller-active">Active ' + App.escapeHtml(App.timeAgo(p.seller.lastActiveAt)) + '</div></div></div>';
+    }
+
+    html += '<div class="comments"><h3>Comments</h3>' +
+      '<form class="comment-form" id="commentForm" novalidate>' +
+      '<input class="input" name="content" type="text" maxlength="500" autocomplete="off" placeholder="' + (own ? 'Reply to a comment...' : 'Ask a question about this item...') + '">' +
+      '<button type="submit" class="btn btn-primary" id="postBtn">' + (own ? 'Reply' : 'Post') + '</button></form>' +
+      '<div class="field-error" data-error-for="content" id="commentError"></div>' +
+      '<div class="comment-list" id="commentList"></div></div>';
+    html += '</div>';
+
+    root.innerHTML = html;
+    bind();
+    loadComments();
+  }
+
+  function bind() {
+    // klik thumbnail -> ganti gambar utama tanpa reload
+    var thumbs = document.getElementById('thumbs');
+    thumbs.addEventListener('click', function (e) {
+      var b = e.target.closest('.thumb');
+      if (!b) return;
+      var mainWrap = document.getElementById('mainImg');
+      var mainImg = mainWrap.querySelector('img');
+      mainImg.dataset.fallback = '';
+      mainImg.src = b.getAttribute('data-url');
+      Array.prototype.forEach.call(thumbs.children, function (c) { c.classList.toggle('active', c === b); });
+    });
+
+    var form = document.getElementById('commentForm');
+    var input = form.elements['content'];
+    var err = document.getElementById('commentError');
+    var postBtn = document.getElementById('postBtn');
+    input.addEventListener('input', function () { err.textContent = ''; input.classList.remove('invalid'); });
+
+    form.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var text = input.value.trim();
+      if (!text) { err.textContent = 'Komentar tidak boleh kosong'; input.classList.add('invalid'); return; }
+      if (text.length > 500) { err.textContent = 'Komentar maksimal 500 karakter'; input.classList.add('invalid'); return; }
+      postBtn.disabled = true;
+      var res = await App.api('/api/v1/products/' + PRODUCT_ID + '/comments', { method: 'POST', body: { content: text } });
+      postBtn.disabled = false;
+      if (res.ok) { input.value = ''; loadComments(); }
+      else {
+        var msg = (res.data && res.data.errors && res.data.errors.content) || (res.data && res.data.message) || 'Gagal mengirim komentar.';
+        err.textContent = msg;
+      }
+    });
+
+    var sold = document.getElementById('soldBtn');
+    if (sold) sold.addEventListener('click', async function () {
+      var ok = await App.confirm('Mark as Sold', 'Produk akan dihapus dari marketplace dan ditandai SOLD. Lanjutkan?', 'Mark as Sold');
+      if (!ok) return;
+      var res = await App.api('/api/v1/products/' + PRODUCT_ID + '/sold', { method: 'POST' });
+      if (res.ok) { App.toast('Produk ditandai sebagai SOLD', 'success'); await load(); }
+      else App.toast((res.data && res.data.message) || 'Gagal memperbarui produk.', 'error');
+    });
+
+    var del = document.getElementById('deleteBtn');
+    if (del) del.addEventListener('click', async function () {
+      var ok = await App.confirm('Delete Product', 'Produk ini akan dihapus permanen. Lanjutkan?', 'Delete', true);
+      if (!ok) return;
+      var res = await App.api('/api/v1/products/' + PRODUCT_ID, { method: 'DELETE' });
+      if (res.ok) { App.toast('Produk berhasil dihapus', 'success'); setTimeout(function () { window.location.href = '/'; }, 800); }
+      else App.toast((res.data && res.data.message) || 'Gagal menghapus produk.', 'error');
+    });
+  }
+
+  async function loadComments() {
+    var res = await App.api('/api/v1/products/' + PRODUCT_ID + '/comments');
+    var list = document.getElementById('commentList');
+    if (!list) return;
+    if (!res.ok) { list.innerHTML = '<div class="comment">Gagal memuat komentar.</div>'; return; }
+    list.innerHTML = res.data.length
+      ? res.data.map(function (c) {
+          return '<div class="comment"><b>' + App.escapeHtml(c.userName) + (c.isSeller ? ' (Seller)' : '') + ':</b> ' + App.escapeHtml(c.content) + '</div>';
+        }).join('')
+      : '<div class="comment">Belum ada komentar.</div>';
+  }
+
+  async function load() {
+    var res = await App.api('/api/v1/products/' + PRODUCT_ID);
+    if (!res.ok) {
+      root.innerHTML = '<div class="panel" style="text-align:center"><p>' + App.escapeHtml((res.data && res.data.message) || 'Produk tidak ditemukan.') +
+        '</p><a class="btn btn-outline" href="/">&larr; Kembali ke Home</a></div>';
+      return;
+    }
+    product = res.data;
+    render();
+  }
+
+  load();
+})();
+</script>
+}

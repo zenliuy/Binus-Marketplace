@@ -1,0 +1,103 @@
+@page "/"
+@{
+    ViewData["Title"] = "Home";
+}
+<section class="section" id="mineSection">
+    <div class="section-head">
+        <h2>My Listings</h2>
+        <a href="/listing/create" class="btn btn-primary btn-sm">+ Create Listing</a>
+    </div>
+    <input type="search" class="search" id="mineSearch" placeholder="Search in My Listings..." aria-label="Search in My Listings" />
+    <div class="grid" id="mineGrid"></div>
+    <nav class="pagination" id="minePager" aria-label="My Listings pagination"></nav>
+</section>
+
+<section class="section" id="marketSection">
+    <div class="section-head"><h2>Marketplace</h2></div>
+    <input type="search" class="search" id="marketSearch" placeholder="Search items in Marketplace..." aria-label="Search items in Marketplace" />
+    <div class="grid" id="marketGrid"></div>
+    <nav class="pagination" id="marketPager" aria-label="Marketplace pagination"></nav>
+</section>
+
+@section Scripts {
+<script>
+(function () {
+  if (!App.requireAuth()) return;
+
+  var PAGE_SIZE = 8; // 30 data teratas / 8 per halaman = maksimal 4 halaman
+
+  function Section(scope, gridId, pagerId, searchId) {
+    this.scope = scope;
+    this.grid = document.getElementById(gridId);
+    this.pager = document.getElementById(pagerId);
+    this.search = document.getElementById(searchId);
+    this.page = 1;
+    this.token = 0; // mencegah respons lama menimpa respons baru
+  }
+
+  Section.prototype.card = function (p) {
+    var sold = p.isSold ? '<span class="sold-badge">SOLD</span>' : '';
+    var img = p.thumbnailUrl || App.PLACEHOLDER_IMG;
+    return '<a class="card' + (p.isSold ? ' is-sold' : '') + '" href="/product/' + p.id + '">' +
+      '<div class="card-img"><img src="' + App.escapeHtml(img) + '" alt="' + App.escapeHtml(p.name) + '" loading="lazy">' + sold + '</div>' +
+      '<div class="card-title" title="' + App.escapeHtml(p.name) + '">' + App.escapeHtml(p.name) + '</div>' +
+      '<div class="card-price">' + App.formatIdr(p.price) + '</div></a>';
+  };
+
+  Section.prototype.renderPager = function (totalPages) {
+    var self = this;
+    if (totalPages < 1) { this.pager.innerHTML = ''; return; }
+    var html = '<button type="button" class="page-btn" data-go="' + (this.page - 1) + '"' + (this.page <= 1 ? ' disabled' : '') + '>\u00ab Prev</button>';
+    for (var i = 1; i <= totalPages; i++) {
+      html += '<button type="button" class="page-btn' + (i === this.page ? ' active' : '') + '" data-go="' + i + '">' + i + '</button>';
+    }
+    html += '<button type="button" class="page-btn" data-go="' + (this.page + 1) + '"' + (this.page >= totalPages ? ' disabled' : '') + '>Next \u00bb</button>';
+    this.pager.innerHTML = html;
+    Array.prototype.forEach.call(this.pager.querySelectorAll('[data-go]'), function (b) {
+      b.addEventListener('click', function () {
+        if (b.disabled) return;
+        self.page = Number(b.getAttribute('data-go'));
+        self.load();
+      });
+    });
+  };
+
+  // Hanya grid di seksi ini yang dimuat ulang (tanpa refresh halaman)
+  Section.prototype.load = async function () {
+    var my = ++this.token;
+    var q = '?scope=' + this.scope + '&page=' + this.page + '&pageSize=' + PAGE_SIZE +
+            '&search=' + encodeURIComponent(this.search.value.trim());
+    var res = await App.api('/api/v1/products' + q);
+    if (my !== this.token) return;
+    if (!res.ok) {
+      this.grid.innerHTML = '<div class="empty">Gagal memuat data.</div>';
+      this.pager.innerHTML = '';
+      App.toast((res.data && res.data.message) || 'Gagal memuat produk.', 'error');
+      return;
+    }
+    var d = res.data;
+    if (!d.items.length) {
+      this.grid.innerHTML = '<div class="empty">' +
+        (this.scope === 'mine' ? 'Belum ada listing. Klik "+ Create Listing" untuk mulai berjualan.' : 'Tidak ada barang yang ditemukan.') + '</div>';
+    } else {
+      var self = this;
+      this.grid.innerHTML = d.items.map(function (p) { return self.card(p); }).join('');
+    }
+    this.renderPager(d.totalPages);
+  };
+
+  Section.prototype.init = function () {
+    var self = this;
+    this.search.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); self.page = 1; self.load(); }
+    });
+    // saat input dikosongkan (tombol x pada type=search) tampilkan semua data lagi
+    this.search.addEventListener('search', function () { self.page = 1; self.load(); });
+    this.load();
+  };
+
+  new Section('mine', 'mineGrid', 'minePager', 'mineSearch').init();
+  new Section('market', 'marketGrid', 'marketPager', 'marketSearch').init();
+})();
+</script>
+}

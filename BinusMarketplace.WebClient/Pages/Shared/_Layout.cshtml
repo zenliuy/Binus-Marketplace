@@ -1,0 +1,53 @@
+@{
+    var isPublic = ViewData["Public"] is true;
+    var apiBase = System.Text.Json.JsonSerializer.Serialize(Config["Api:BaseUrl"] ?? "");
+}
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"] - Binus Marketplace</title>
+    <link rel="stylesheet" href="~/css/site.css" />
+</head>
+<body>
+    <header class="topbar">
+        <a class="brand" href="/">
+            <span class="brand-mark">BM</span>
+            <span class="brand-name">Binus Marketplace</span>
+        </a>
+
+        @if (!isPublic)
+        {
+            <div class="header-actions" id="headerActions">
+                <div class="dropdown-wrap">
+                    <button type="button" class="icon-btn" id="bellBtn" aria-label="Notifications" aria-haspopup="true">
+                        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="#f5a623" d="M12 22a2.2 2.2 0 0 0 2.2-2.2h-4.4A2.2 2.2 0 0 0 12 22zm6.4-6.2v-5c0-3.1-1.7-5.6-4.6-6.3V3.8a1.8 1.8 0 0 0-3.6 0v.7C7.3 5.2 5.6 7.7 5.6 10.8v5L3.500 18v1.2h17V18z"/></svg>
+                        <span class="badge" id="bellBadge" hidden>0</span>
+                    </button>
+                    <div class="dropdown notif-panel" id="notifPanel" hidden></div>
+                </div>
+                <div class="dropdown-wrap">
+                    <button type="button" class="avatar-btn" id="avatarBtn" aria-label="Menu profil" aria-haspopup="true">
+                        <img id="avatarImg" alt="Avatar" width="36" height="36" />
+                    </button>
+                    <div class="dropdown menu" id="profileMenu" hidden>
+                        <a class="menu-item" href="/profile">Edit Profile</a>
+                        <button type="button" class="menu-item" id="logoutBtn">Logout</button>
+                    </div>
+                </div>
+            </div>
+        }
+    </header>
+
+    <main class="page">
+        @RenderBody()
+    </main>
+
+    <div id="toastHost" class="toast-host" aria-live="polite"></div>
+
+    <script>window.APP = { apiBase: @Html.Raw(apiBase), isPublic: @(isPublic ? "true" : "false") };</script>
+    <script src="~/js/app.js"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

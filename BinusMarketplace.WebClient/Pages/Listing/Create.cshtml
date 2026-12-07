@@ -1,0 +1,97 @@
+@page "/listing/create"
+@{
+    ViewData["Title"] = "Create New Listing";
+}
+<a href="/" class="btn btn-outline btn-sm" style="margin-bottom:16px;">&larr; Cancel</a>
+
+<div style="max-width:620px;margin:0 auto;">
+    <div class="panel">
+        <h1 class="panel-title">Create New Listing</h1>
+        <form id="listingForm" novalidate>
+            <div class="field">
+                <label for="images">Upload Photos (Min 1, Max 10)</label>
+                <input class="input" id="images" name="images" type="file" multiple accept=".jpg,.jpeg,.png,image/jpeg,image/png" />
+                <div class="hint">Format: JPG, PNG</div>
+                <div class="field-error" data-error-for="images"></div>
+            </div>
+            <div class="field">
+                <label for="name">Item Name</label>
+                <input class="input" id="name" name="name" type="text" maxlength="150" placeholder="e.g. Mechanical Keyboard" />
+                <div class="field-error" data-error-for="name"></div>
+            </div>
+            <div class="field">
+                <label for="price">Price (IDR)</label>
+                <input class="input" id="price" name="price" type="text" inputmode="numeric" placeholder="0.00" />
+                <div class="field-error" data-error-for="price"></div>
+            </div>
+            <div class="field">
+                <label for="description">Description</label>
+                <textarea class="textarea" id="description" name="description" maxlength="2000" placeholder="Describe the item's condition, features, etc."></textarea>
+                <div class="field-error" data-error-for="description"></div>
+            </div>
+            <div class="form-error" id="formError" role="alert"></div>
+            <button type="submit" class="btn btn-primary btn-block" id="submitBtn">Submit Listing</button>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+  if (!App.requireAuth()) return;
+
+  var form = document.getElementById('listingForm');
+  var btn = document.getElementById('submitBtn');
+  var formError = document.getElementById('formError');
+
+  form.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    formError.textContent = '';
+
+    var files = Array.prototype.slice.call(form.elements['images'].files);
+    var name = form.elements['name'].value.trim();
+    var price = form.elements['price'].value.trim();
+    var desc = form.elements['description'].value.trim();
+
+    var errors = {};
+    if (files.length < 1) errors.images = 'Minimal unggah 1 foto';
+    else if (files.length > 10) errors.images = 'Maksimal 10 foto';
+    else if (files.some(function (f) { return !App.hasAllowedImageExt(f.name); })) errors.images = 'Format foto hanya JPG, JPEG, atau PNG';
+    else if (files.some(function (f) { return f.size > 5 * 1024 * 1024; })) errors.images = 'Ukuran tiap foto maksimal 5MB';
+
+    if (!name) errors.name = 'Nama barang wajib diisi';
+    if (!price) errors.price = 'Harga wajib diisi';
+    else if (!App.isDigits(price)) errors.price = 'Harga harus berupa angka (tanpa titik atau koma)';
+    else if (Number(price) <= 0) errors.price = 'Harga harus lebih besar dari 0';
+    if (!desc) errors.description = 'Deskripsi wajib diisi';
+    else if (desc.length > 2000) errors.description = 'Deskripsi maksimal 2000 karakter';
+
+    if (!App.applyErrors(form, errors)) return;
+
+    var fd = new FormData();
+    fd.append('name', name);
+    fd.append('price', price);
+    fd.append('description', desc);
+    files.forEach(function (f) { fd.append('images', f); });
+
+    btn.disabled = true;
+    btn.textContent = 'Uploading...';
+    var res = await App.api('/api/v1/products', { method: 'POST', form: fd });
+    btn.disabled = false;
+    btn.textContent = 'Submit Listing';
+
+    if (res.ok) {
+      App.toast('Listing berhasil dibuat', 'success');
+      setTimeout(function () { window.location.href = '/'; }, 900);
+    } else if (res.status === 0 || res.status === 503 || res.status === 504) {
+      formError.textContent = 'Koneksi terputus saat mengunggah, silakan coba lagi';
+      App.toast('Koneksi terputus saat mengunggah, silakan coba lagi', 'error');
+    } else if (res.data && res.data.errors) {
+      App.applyErrors(form, res.data.errors);
+    } else {
+      formError.textContent = (res.data && res.data.message) || 'Gagal membuat listing.';
+    }
+  });
+})();
+</script>
+}

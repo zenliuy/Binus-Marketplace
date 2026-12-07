@@ -1,0 +1,6 @@
+bin/
+obj/
+.vs/
+*.user
+BinusMarketplace.Api/wwwroot/uploads/*
+!BinusMarketplace.Api/wwwroot/uploads/seed/

@@ -1,0 +1,65 @@
+@page "/login"
+@{
+    ViewData["Title"] = "Login";
+    ViewData["Public"] = true;
+    Layout = "_Layout";
+}
+<div class="page-inner" style="max-width:480px;margin:40px auto 0;">
+    <div class="panel">
+        <h1 class="panel-title">Login to BM</h1>
+        <form id="loginForm" novalidate>
+            <div class="field">
+                <label for="username">Username</label>
+                <input class="input" id="username" name="username" type="text" placeholder="Enter username" autocomplete="username" />
+                <div class="field-error" data-error-for="username"></div>
+            </div>
+            <div class="field">
+                <label for="password">Password</label>
+                <input class="input" id="password" name="password" type="password" placeholder="Enter password" autocomplete="current-password" />
+                <div class="field-error" data-error-for="password"></div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block" id="loginBtn">Login</button>
+        </form>
+        <div class="divider-or">or</div>
+        <a href="/register" class="btn btn-outline btn-block" id="registerLink">Register New Account</a>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+  if (App.getToken()) { window.location.replace('/'); return; }
+
+  var form = document.getElementById('loginForm');
+  var btn = document.getElementById('loginBtn');
+
+  form.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var usernameEl = form.elements['username'];
+    var username = usernameEl.value.trim();   // sanitasi: trim di sisi klien
+    usernameEl.value = username;
+    var password = form.elements['password'].value;
+
+    var errors = {};
+    if (!username) errors.username = 'Username wajib diisi';
+    if (!password) errors.password = 'Password wajib diisi';
+    if (!App.applyErrors(form, errors)) return;
+
+    btn.disabled = true;
+    var res = await App.api('/api/v1/auth/login', { method: 'POST', body: { username: username, password: password } });
+    btn.disabled = false;
+
+    if (res.ok) {
+      App.setToken(res.data.token);
+      window.location.replace('/');
+    } else if (res.status === 429) {
+      App.toast('Terlalu banyak percobaan, coba lagi nanti', 'error');
+    } else if (res.status === 401) {
+      App.toast('Username atau password salah', 'error');
+    } else {
+      App.toast((res.data && res.data.message) || 'Login gagal, silakan coba lagi.', 'error');
+    }
+  });
+})();
+</script>
+}

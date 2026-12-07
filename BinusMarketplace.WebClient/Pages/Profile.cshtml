@@ -1,0 +1,194 @@
+@page "/profile"
+@{
+    ViewData["Title"] = "Edit Profile";
+}
+<a href="/" class="btn btn-outline btn-sm" style="margin-bottom:16px;">&larr; Back to Home</a>
+
+<div style="max-width:560px;margin:0 auto;">
+    <div class="panel">
+        <h1 class="panel-title">Edit Profile</h1>
+
+        <form id="profileForm" novalidate>
+            <div class="avatar-row">
+                <img class="avatar-big is-avatar" id="avatarPreview" alt="Foto profil" />
+                <div>
+                    <button type="button" class="btn btn-outline btn-sm" id="changePhotoBtn">Change Photo</button>
+                    <input type="file" id="avatarInput" name="avatar" accept=".jpg,.jpeg,.png,image/jpeg,image/png" hidden />
+                    <div class="hint">Format: JPG, PNG. Max size: 2MB.</div>
+                    <div class="field-error" data-error-for="avatar"></div>
+                </div>
+            </div>
+
+            <h2 class="sub-title">Personal Information</h2>
+            <div class="field">
+                <label for="username">Username <span class="red-note">* Cannot be changed</span></label>
+                <input class="input" id="username" name="username" type="text" readonly />
+            </div>
+            <div class="row-2">
+                <div class="field">
+                    <label for="firstName">First Name</label>
+                    <input class="input" id="firstName" name="firstName" type="text" maxlength="100" />
+                    <div class="field-error" data-error-for="firstName"></div>
+                </div>
+                <div class="field">
+                    <label for="lastName">Last Name</label>
+                    <input class="input" id="lastName" name="lastName" type="text" maxlength="100" />
+                    <div class="field-error" data-error-for="lastName"></div>
+                </div>
+            </div>
+            <div class="field">
+                <label for="phoneNumber">Phone Number</label>
+                <input class="input" id="phoneNumber" name="phoneNumber" type="text" inputmode="numeric" maxlength="20" />
+                <div class="field-error" data-error-for="phoneNumber"></div>
+            </div>
+            <div class="field">
+                <label for="address">Address</label>
+                <textarea class="textarea" id="address" name="address" maxlength="500"></textarea>
+                <div class="field-error" data-error-for="address"></div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block" id="saveProfileBtn">Save Profile Changes</button>
+        </form>
+
+        <hr class="sep" />
+
+        <form id="passwordForm" novalidate>
+            <h2 class="sub-title">Reset Password</h2>
+            <div class="field">
+                <label for="currentPassword">Current Password</label>
+                <input class="input" id="currentPassword" name="currentPassword" type="password" placeholder="Enter your current password" autocomplete="current-password" />
+                <div class="field-error" data-error-for="currentPassword"></div>
+            </div>
+            <div class="field">
+                <label for="newPassword">New Password</label>
+                <input class="input" id="newPassword" name="newPassword" type="password" placeholder="Enter new password" autocomplete="new-password" />
+                <div class="field-error" data-error-for="newPassword"></div>
+            </div>
+            <div class="field">
+                <label for="confirmNewPassword">Confirm New Password</label>
+                <input class="input" id="confirmNewPassword" name="confirmNewPassword" type="password" placeholder="Re-type new password" autocomplete="new-password" />
+                <div class="field-error" data-error-for="confirmNewPassword"></div>
+            </div>
+            <button type="submit" class="btn btn-dark btn-block" id="savePwBtn">Update Password</button>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+  if (!App.requireAuth()) return;
+
+  var pForm = document.getElementById('profileForm');
+  var wForm = document.getElementById('passwordForm');
+  var avatarInput = document.getElementById('avatarInput');
+  var preview = document.getElementById('avatarPreview');
+  var pendingAvatar = null;
+
+  function fill(p) {
+    pForm.elements['username'].value = p.username;
+    pForm.elements['firstName'].value = p.firstName;
+    pForm.elements['lastName'].value = p.lastName || '';
+    pForm.elements['phoneNumber'].value = p.phoneNumber;
+    pForm.elements['address'].value = p.address;
+    preview.dataset.fallback = '';
+    preview.src = p.avatarUrl || App.DEFAULT_AVATAR;
+  }
+
+  async function load() {
+    var res = await App.api('/api/v1/profile');
+    if (res.ok) fill(res.data);
+    else App.toast('Gagal memuat profil.', 'error');
+  }
+
+  document.getElementById('changePhotoBtn').addEventListener('click', function () { avatarInput.click(); });
+
+  avatarInput.addEventListener('change', function () {
+    var f = avatarInput.files[0];
+    if (!f) return;
+    var err = '';
+    if (!App.hasAllowedImageExt(f.name)) err = 'Format foto hanya JPG atau PNG';
+    else if (f.size > 2 * 1024 * 1024) err = 'Ukuran foto maksimal 2MB';
+    App.setError(pForm, 'avatar', err);
+    if (err) { avatarInput.value = ''; pendingAvatar = null; return; }
+    pendingAvatar = f;
+    preview.dataset.fallback = '';
+    preview.src = URL.createObjectURL(f);
+  });
+
+  // ----- Form profil (terpisah dari form password) -----
+  pForm.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var first = pForm.elements['firstName'].value.trim();
+    var phone = pForm.elements['phoneNumber'].value.trim();
+    var addr = pForm.elements['address'].value.trim();
+    var names = ['firstName', 'phoneNumber', 'address', 'avatar'];
+
+    var errors = {};
+    if (!first) errors.firstName = 'First name wajib diisi';
+    if (!phone) errors.phoneNumber = 'Nomor telepon wajib diisi';
+    else if (!App.isDigits(phone)) errors.phoneNumber = 'Nomor telepon hanya boleh angka';
+    if (!addr) errors.address = 'Alamat wajib diisi';
+    if (!App.applyErrors(pForm, errors, names)) return;
+
+    var fd = new FormData();
+    fd.append('firstName', first);
+    fd.append('lastName', pForm.elements['lastName'].value.trim());
+    fd.append('phoneNumber', phone);
+    fd.append('address', addr);
+    if (pendingAvatar) fd.append('avatar', pendingAvatar);
+
+    var btn = document.getElementById('saveProfileBtn');
+    btn.disabled = true;
+    var res = await App.api('/api/v1/profile', { method: 'PUT', form: fd });
+    btn.disabled = false;
+
+    if (res.ok) {
+      pendingAvatar = null;
+      avatarInput.value = '';
+      fill(res.data);
+      App.setAvatar(res.data.avatarUrl);
+      App.toast('Profil berhasil disimpan', 'success');
+    } else if (res.data && res.data.errors) {
+      App.applyErrors(pForm, res.data.errors, names);
+    } else {
+      App.toast((res.data && res.data.message) || 'Gagal menyimpan profil.', 'error');
+    }
+  });
+
+  // ----- Form password -----
+  wForm.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var cur = wForm.elements['currentPassword'].value;
+    var nw = wForm.elements['newPassword'].value;
+    var cf = wForm.elements['confirmNewPassword'].value;
+
+    var errors = {};
+    if (!cur) errors.currentPassword = 'Password saat ini wajib diisi';
+    if (!nw) errors.newPassword = 'Password baru wajib diisi';
+    else if (nw.length < 6) errors.newPassword = 'Password baru minimal 6 karakter';
+    if (!cf) errors.confirmNewPassword = 'Konfirmasi password wajib diisi';
+    else if (nw !== cf) errors.confirmNewPassword = 'Sandi baru tidak cocok';
+    if (!App.applyErrors(wForm, errors)) return;
+
+    var btn = document.getElementById('savePwBtn');
+    btn.disabled = true;
+    var res = await App.api('/api/v1/profile/password', {
+      method: 'PUT', body: { currentPassword: cur, newPassword: nw, confirmNewPassword: cf }
+    });
+    btn.disabled = false;
+
+    if (res.ok) {
+      wForm.reset();
+      App.clearErrors(wForm);
+      App.toast('Password berhasil diperbarui', 'success');
+    } else if (res.data && res.data.errors) {
+      App.applyErrors(wForm, res.data.errors);
+    } else {
+      App.toast((res.data && res.data.message) || 'Gagal memperbarui password.', 'error');
+    }
+  });
+
+  load();
+})();
+</script>
+}

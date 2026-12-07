@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "BinusMarketplace.WebClient": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "applicationUrl": "http://localhost:5200",
+      "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Development" }
+    }
+  }
+}

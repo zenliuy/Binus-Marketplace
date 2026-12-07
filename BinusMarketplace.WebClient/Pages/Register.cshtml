@@ -1,0 +1,140 @@
+@page "/register"
+@{
+    ViewData["Title"] = "Register";
+    ViewData["Public"] = true;
+}
+<div style="max-width:560px;margin:10px auto 0;">
+    <div class="panel">
+        <h1 class="panel-title">Register Account</h1>
+        <form id="regForm" novalidate>
+            <div class="field">
+                <label for="username">Username</label>
+                <input class="input" id="username" name="username" type="text" autocomplete="username" maxlength="50" />
+                <div class="field-error" data-error-for="username"></div>
+            </div>
+            <div class="row-2">
+                <div class="field">
+                    <label for="firstName">First Name</label>
+                    <input class="input" id="firstName" name="firstName" type="text" maxlength="100" />
+                    <div class="field-error" data-error-for="firstName"></div>
+                </div>
+                <div class="field">
+                    <label for="lastName">Last Name</label>
+                    <input class="input" id="lastName" name="lastName" type="text" maxlength="100" />
+                    <div class="field-error" data-error-for="lastName"></div>
+                </div>
+            </div>
+            <div class="field">
+                <label for="password">Password</label>
+                <input class="input" id="password" name="password" type="password" autocomplete="new-password" />
+                <div class="field-error" data-error-for="password"></div>
+            </div>
+            <div class="field">
+                <label for="confirmPassword">Re-type Password</label>
+                <input class="input" id="confirmPassword" name="confirmPassword" type="password" autocomplete="new-password" />
+                <div class="field-error" data-error-for="confirmPassword"></div>
+            </div>
+            <div class="row-2">
+                <div class="field">
+                    <label for="birthDate">Birth of Date (BOD)</label>
+                    <input class="input" id="birthDate" name="birthDate" type="date" />
+                    <div class="field-error" data-error-for="birthDate"></div>
+                </div>
+                <div class="field">
+                    <label for="gender">Gender</label>
+                    <select class="select" id="gender" name="gender">
+                        <option value="Male">Male</option>
+                        <option value="Female">Female</option>
+                    </select>
+                    <div class="field-error" data-error-for="gender"></div>
+                </div>
+            </div>
+            <div class="field">
+                <label for="phoneNumber">Phone Number</label>
+                <input class="input" id="phoneNumber" name="phoneNumber" type="text" inputmode="numeric" maxlength="20" autocomplete="tel" />
+                <div class="field-error" data-error-for="phoneNumber"></div>
+            </div>
+            <div class="field">
+                <label for="address">Address</label>
+                <textarea class="textarea" id="address" name="address" maxlength="500"></textarea>
+                <div class="field-error" data-error-for="address"></div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block" id="regBtn">Register</button>
+        </form>
+        <a href="/login" class="btn btn-outline btn-block" style="margin-top:10px;">Back to Login</a>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+  var form = document.getElementById('regForm');
+  var btn = document.getElementById('regBtn');
+  var dob = form.elements['birthDate'];
+
+  // batasi date picker: tidak boleh masa depan
+  var now = new Date();
+  var pad = function (n) { return String(n).padStart(2, '0'); };
+  dob.max = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
+
+  function validateBirthDate(v) {
+    if (!v) return 'Tanggal lahir wajib diisi';
+    var p = v.split('-').map(Number);
+    var birth = new Date(p[0], p[1] - 1, p[2]);
+    var today = new Date();
+    if (birth > today) return 'Tanggal lahir tidak boleh di masa depan';
+    var age = today.getFullYear() - p[0];
+    if (today.getMonth() + 1 < p[1] || (today.getMonth() + 1 === p[1] && today.getDate() < p[2])) age--;
+    if (age < 13) return 'Usia minimal pendaftar adalah 13 tahun';
+    return '';
+  }
+
+  function val(name) { return form.elements[name].value; }
+
+  form.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var data = {
+      username: val('username').trim(),
+      firstName: val('firstName').trim(),
+      lastName: val('lastName').trim(),
+      password: val('password'),
+      confirmPassword: val('confirmPassword'),
+      birthDate: val('birthDate'),
+      gender: val('gender'),
+      phoneNumber: val('phoneNumber').trim(),
+      address: val('address').trim()
+    };
+
+    var errors = {};
+    if (!data.username) errors.username = 'Username wajib diisi';
+    if (!data.firstName) errors.firstName = 'First name wajib diisi';
+    if (!data.lastName) errors.lastName = 'Last name wajib diisi';
+    if (!data.password) errors.password = 'Password wajib diisi';
+    else if (data.password.length < 6) errors.password = 'Password minimal 6 karakter';
+    if (!data.confirmPassword) errors.confirmPassword = 'Re-type password wajib diisi';
+    else if (data.password !== data.confirmPassword) errors.confirmPassword = 'Kata sandi tidak cocok';
+    var dobErr = validateBirthDate(data.birthDate);
+    if (dobErr) errors.birthDate = dobErr;
+    if (!data.gender) errors.gender = 'Gender wajib dipilih';
+    if (!data.phoneNumber) errors.phoneNumber = 'Nomor telepon wajib diisi';
+    else if (!App.isDigits(data.phoneNumber)) errors.phoneNumber = 'Nomor telepon hanya boleh angka';
+    if (!data.address) errors.address = 'Alamat wajib diisi';
+
+    if (!App.applyErrors(form, errors)) return;
+
+    btn.disabled = true;
+    var res = await App.api('/api/v1/auth/register', { method: 'POST', body: data });
+    btn.disabled = false;
+
+    if (res.ok) {
+      await App.modal('Registrasi', 'Registrasi berhasil!');
+      window.location.href = '/login';
+    } else if (res.data && res.data.errors) {
+      App.applyErrors(form, res.data.errors);          // error dari server ditampilkan inline
+    } else {
+      App.toast((res.data && res.data.message) || 'Registrasi gagal, silakan coba lagi.', 'error');
+    }
+  });
+})();
+</script>
+}
